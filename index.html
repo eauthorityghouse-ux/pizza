@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>كاشير برو | نظام نقاط البيع وإدارة المخزون</title>
+  <!-- Google Font: Cairo -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="tailwind.config.js"></script>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body class="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed bottom-4 left-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-30 bg-white border-b border-slate-200 shadow-sm no-print">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <!-- Brand & Status -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0 shadow-sm">
+          <i data-lucide="receipt" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 leading-tight truncate">
+            كاشير برو <span class="text-indigo-600 font-bold">| POS</span>
+          </h1>
+          <div class="flex items-center gap-1.5 text-xs text-slate-500">
+            <span id="connectionDot" class="w-2 h-2 rounded-full bg-amber-500 inline-block"></span>
+            <span id="connectionText" class="truncate font-medium">جارٍ الاتصال بـ Google Sheets</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mode Switcher (Center on Desktop) -->
+      <nav class="hidden md:flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+        <button id="navPosBtn" onclick="switchView('pos')" class="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all bg-white text-slate-900 shadow-sm">
+          <i data-lucide="store" class="w-4 h-4"></i>
+          نقطة البيع (الكاشير)
+        </button>
+        <button id="navAdminBtn" onclick="requestAdminView()" class="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all text-slate-600 hover:text-slate-900">
+          <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+          لوحة التحكم (الإدارة)
+        </button>
+      </nav>
+
+      <!-- Actions -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button onclick="openModal('sheetsGuideModal')" class="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <i data-lucide="sheet" class="w-4 h-4 text-emerald-600"></i>
+          <span class="hidden sm:inline">ربط Google Sheets</span>
+        </button>
+        <button onclick="openModal('settingsModal')" title="إعدادات الربط" class="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <i data-lucide="settings" class="w-4 h-4"></i>
+        </button>
+        <button id="logoutBtn" onclick="logoutAdmin()" class="hidden items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs sm:text-sm font-semibold transition-colors">
+          <i data-lucide="log-out" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">خروج</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Mode Switcher -->
+    <div class="md:hidden px-4 pb-3 flex items-center gap-2">
+      <button id="navPosBtnMobile" onclick="switchView('pos')" class="flex-1 flex items-center justify-center gap-2 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white shadow-sm">
+        <i data-lucide="store" class="w-3.5 h-3.5"></i>
+        الكاشير
+      </button>
+      <button id="navAdminBtnMobile" onclick="requestAdminView()" class="flex-1 flex items-center justify-center gap-2 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">
+        <i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i>
+        لوحة التحكم
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-5 no-print">
+
+    <!-- ==================== VIEW 1: POS CASHIER ==================== -->
+    <section id="posView" class="fade-in">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+        <!-- Left / Main: Products Catalog -->
+        <div class="lg:col-span-8 flex flex-col gap-4">
+          <!-- Search & Categories Bar -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col gap-3">
+            <div class="relative">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+              <input id="posSearchInput" type="text" placeholder="ابحث عن صنف بالاسم..." oninput="renderPosProducts()" class="w-full pr-10 pl-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all" />
+            </div>
+            <div id="posCategoryPills" class="flex items-center gap-2 overflow-x-auto pb-1">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+
+          <!-- Products Grid -->
+          <div id="posProductsGrid" class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3.5">
+            <!-- Populated by JS -->
+          </div>
+
+          <!-- Empty State for Search -->
+          <div id="posEmptyState" class="hidden bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
+            <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+              <i data-lucide="package-search" class="w-6 h-6"></i>
+            </div>
+            <p class="font-bold text-slate-700">لا توجد أصناف مطابقة</p>
+            <p class="text-sm text-slate-500 mt-1">جرّب تغيير التصنيف أو كلمة البحث</p>
+          </div>
+        </div>
+
+        <!-- Right: Sticky Cart / Invoice Panel -->
+        <aside class="lg:col-span-4 lg:sticky lg:top-20 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col max-h-[calc(100vh-6rem)]">
+          <!-- Cart Header -->
+          <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+            <div class="flex items-center gap-2">
+              <i data-lucide="shopping-bag" class="w-5 h-5 text-indigo-600"></i>
+              <h2 class="font-extrabold text-slate-900 text-base">الفاتورة الحالية</h2>
+              <span id="cartCountBadge" class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-xs font-bold">0</span>
+            </div>
+            <button onclick="clearCart()" class="text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 px-2.5 py-1 rounded-lg transition-colors">
+              تفريغ السلة
+            </button>
+          </div>
+
+          <!-- Cart Items List -->
+          <div id="cartItemsContainer" class="flex-1 overflow-y-auto p-4 space-y-2.5 min-h-[160px]">
+            <!-- Populated by JS -->
+          </div>
+
+          <!-- Cart Footer & Totals -->
+          <div class="border-t border-slate-200 bg-slate-50/80 p-4 space-y-3">
+            <!-- Discount & Tax Row -->
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-1">خصم (ج.م)</label>
+                <input id="cartDiscountInput" type="number" min="0" step="0.5" value="0" oninput="updateCartTotals()" class="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-1">ضريبة (%)</label>
+                <input id="cartTaxInput" type="number" min="0" max="100" step="1" value="0" oninput="updateCartTotals()" class="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+            </div>
+
+            <!-- Order Note -->
+            <div>
+              <input id="cartNoteInput" type="text" placeholder="ملاحظة على الطلب (مثال: بدون سكر، طاولة 4)..." class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+
+            <!-- Payment Method -->
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" id="payCashBtn" onclick="setPaymentMethod('كاش')" class="flex items-center justify-center gap-2 py-2 rounded-xl border-2 border-indigo-600 bg-indigo-50 text-indigo-700 font-bold text-sm transition-all">
+                <i data-lucide="banknote" class="w-4 h-4"></i>
+                كاش
+              </button>
+              <button type="button" id="payCardBtn" onclick="setPaymentMethod('فيزا')" class="flex items-center justify-center gap-2 py-2 rounded-xl border border-slate-200 bg-white text-slate-600 font-bold text-sm hover:bg-slate-50 transition-all">
+                <i data-lucide="credit-card" class="w-4 h-4"></i>
+                فيزا
+              </button>
+            </div>
+
+            <!-- Summary Lines -->
+            <div class="space-y-1.5 pt-2 border-t border-slate-200 text-sm">
+              <div class="flex justify-between text-slate-600">
+                <span>المجموع الفرعي</span>
+                <span id="cartSubtotalText" class="font-semibold">0.00 ج.م</span>
+              </div>
+              <div class="flex justify-between text-slate-600">
+                <span>الخصم</span>
+                <span id="cartDiscountText" class="font-semibold text-rose-600">- 0.00 ج.م</span>
+              </div>
+              <div class="flex justify-between text-slate-600">
+                <span>الضريبة</span>
+                <span id="cartTaxText" class="font-semibold">0.00 ج.م</span>
+              </div>
+              <div class="flex justify-between text-lg font-extrabold text-slate-900 pt-1.5 border-t border-dashed border-slate-300">
+                <span>الإجمالي النهائي</span>
+                <span id="cartTotalText" class="text-indigo-700">0.00 ج.م</span>
+              </div>
+            </div>
+
+            <!-- Checkout Button -->
+            <button id="checkoutBtn" onclick="completeSale()" class="w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2">
+              <i data-lucide="printer" class="w-5 h-5"></i>
+              إتمام البيع وطباعة الريسيت
+            </button>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: ADMIN DASHBOARD ==================== -->
+    <section id="adminView" class="hidden fade-in space-y-5">
+      <!-- Admin Header Banner -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-xl font-extrabold text-slate-900">لوحة التحكم والإدارة</h2>
+          <p class="text-sm text-slate-500 mt-0.5">إدارة المواد الخام، أصناف المنيو، التقارير المالية، وجرد المخزون</p>
+        </div>
+        <!-- Admin Tabs -->
+        <div class="flex items-center gap-1.5 overflow-x-auto bg-slate-100 p-1 rounded-xl border border-slate-200">
+          <button onclick="switchAdminTab('materials')" data-tab="materials" class="admin-tab-btn shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all bg-white text-slate-900 shadow-sm">
+            <i data-lucide="boxes" class="w-4 h-4"></i>
+            المواد الخام
+          </button>
+          <button onclick="switchAdminTab('menu')" data-tab="menu" class="admin-tab-btn shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-600 hover:text-slate-900">
+            <i data-lucide="utensils" class="w-4 h-4"></i>
+            أصناف المنيو
+          </button>
+          <button onclick="switchAdminTab('reports')" data-tab="reports" class="admin-tab-btn shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-600 hover:text-slate-900">
+            <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+            التقارير المالية
+          </button>
+          <button onclick="switchAdminTab('audit')" data-tab="audit" class="admin-tab-btn shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-600 hover:text-slate-900">
+            <i data-lucide="clipboard-check" class="w-4 h-4"></i>
+            جرد المخزون
+          </button>
+        </div>
+      </div>
+
+      <!-- TAB 1: RAW MATERIALS -->
+      <div id="tab-materials" class="admin-tab-panel space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="relative w-full sm:w-80">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2"></i>
+            <input id="materialsSearch" type="text" placeholder="ابحث في المواد الخام..." oninput="renderMaterialsTable()" class="w-full pr-10 pl-4 py-2 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <button onclick="openMaterialModal()" class="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-sm transition-colors">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            إضافة مادة خام
+          </button>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-right">
+              <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold text-xs">
+                <tr>
+                  <th class="px-4 py-3.5">اسم المادة</th>
+                  <th class="px-4 py-3.5">الكمية الحالية</th>
+                  <th class="px-4 py-3.5">الوحدة</th>
+                  <th class="px-4 py-3.5">حد التنبيه</th>
+                  <th class="px-4 py-3.5">تكلفة الوحدة</th>
+                  <th class="px-4 py-3.5">الحالة</th>
+                  <th class="px-4 py-3.5 text-center">إجراءات</th>
+                </tr>
+              </thead>
+              <tbody id="materialsTableBody" class="divide-y divide-slate-100">
+                <!-- Populated by JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: MENU ITEMS -->
+      <div id="tab-menu" class="admin-tab-panel hidden space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="relative w-full sm:w-80">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2"></i>
+            <input id="menuSearch" type="text" placeholder="ابحث في أصناف المنيو..." oninput="renderMenuTable()" class="w-full pr-10 pl-4 py-2 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <button onclick="openMenuModal()" class="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-sm transition-colors">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            إضافة صنف للمنيو
+          </button>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-right">
+              <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold text-xs">
+                <tr>
+                  <th class="px-4 py-3.5">اسم الصنف</th>
+                  <th class="px-4 py-3.5">التصنيف</th>
+                  <th class="px-4 py-3.5">سعر البيع</th>
+                  <th class="px-4 py-3.5">الوصفة (المواد الخام)</th>
+                  <th class="px-4 py-3.5">الحالة</th>
+                  <th class="px-4 py-3.5 text-center">إجراءات</th>
+                </tr>
+              </thead>
+              <tbody id="menuTableBody" class="divide-y divide-slate-100">
+                <!-- Populated by JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: FINANCIAL REPORTS -->
+      <div id="tab-reports" class="admin-tab-panel hidden space-y-5">
+        <!-- KPI Cards -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-bold text-slate-500">إجمالي المبيعات</span>
+              <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center"><i data-lucide="trending-up" class="w-4 h-4"></i></div>
+            </div>
+            <p id="kpiTotalSales" class="text-xl sm:text-2xl font-extrabold text-slate-900">0.00 ج.م</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-bold text-slate-500">عدد الطلبات</span>
+              <div class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center"><i data-lucide="receipt" class="w-4 h-4"></i></div>
+            </div>
+            <p id="kpiOrderCount" class="text-xl sm:text-2xl font-extrabold text-slate-900">0</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-bold text-slate-500">متوسط الفاتورة</span>
+              <div class="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center"><i data-lucide="calculator" class="w-4 h-4"></i></div>
+            </div>
+            <p id="kpiAvgOrder" class="text-xl sm:text-2xl font-extrabold text-slate-900">0.00 ج.م</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-bold text-slate-500">مبيعات اليوم</span>
+              <div class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center"><i data-lucide="calendar" class="w-4 h-4"></i></div>
+            </div>
+            <p id="kpiTodaySales" class="text-xl sm:text-2xl font-extrabold text-slate-900">0.00 ج.م</p>
+          </div>
+        </div>
+
+        <!-- Chart -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-extrabold text-slate-900">ملخص المبيعات (آخر الطلبات)</h3>
+            <input id="reportDateFilter" type="date" onchange="renderReports()" class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div class="h-64 w-full">
+            <canvas id="salesChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Sales History Table -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h3 class="font-extrabold text-slate-900">سجل الفواتير</h3>
+            <input id="salesSearchInput" type="text" placeholder="ابحث برقم الفاتورة أو طريقة الدفع..." oninput="renderReports()" class="w-full sm:w-72 px-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-right">
+              <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold text-xs">
+                <tr>
+                  <th class="px-4 py-3">رقم الفاتورة</th>
+                  <th class="px-4 py-3">التاريخ والوقت</th>
+                  <th class="px-4 py-3">الأصناف</th>
+                  <th class="px-4 py-3">طريقة الدفع</th>
+                  <th class="px-4 py-3">الإجمالي</th>
+                  <th class="px-4 py-3 text-center">إعادة طباعة</th>
+                </tr>
+              </thead>
+              <tbody id="salesHistoryBody" class="divide-y divide-slate-100">
+                <!-- Populated by JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 4: INVENTORY AUDIT -->
+      <div id="tab-audit" class="admin-tab-panel hidden space-y-5">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 class="font-extrabold text-slate-900">جرد المخزون الفعلي</h3>
+              <p class="text-xs text-slate-500 mt-0.5">أدخل الكمية الفعلية الموجودة لحساب الفرق (العجز أو الزيادة) وتحديث الرصيد</p>
+            </div>
+            <button onclick="commitInventoryAudit()" class="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm transition-colors">
+              <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+              اعتماد الجرد وتحديث الرصيد
+            </button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-right">
+              <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold text-xs">
+                <tr>
+                  <th class="px-4 py-3.5">المادة الخام</th>
+                  <th class="px-4 py-3.5">رصيد النظام</th>
+                  <th class="px-4 py-3.5">الرصيد الفعلي</th>
+                  <th class="px-4 py-3.5">الفرق (الزيادة/العجز)</th>
+                  <th class="px-4 py-3.5">سبب التعديل / ملاحظة</th>
+                </tr>
+              </thead>
+              <tbody id="auditTableBody" class="divide-y divide-slate-100">
+                <!-- Populated by JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Audit Log History -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="p-4 border-b border-slate-100">
+            <h3 class="font-extrabold text-slate-900">سجل عمليات الجرد السابقة</h3>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-right">
+              <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold text-xs">
+                <tr>
+                  <th class="px-4 py-3">التاريخ</th>
+                  <th class="px-4 py-3">المادة</th>
+                  <th class="px-4 py-3">قبل الجرد</th>
+                  <th class="px-4 py-3">بعد الجرد</th>
+                  <th class="px-4 py-3">الفرق</th>
+                  <th class="px-4 py-3">السبب</th>
+                </tr>
+              </thead>
+              <tbody id="auditHistoryBody" class="divide-y divide-slate-100">
+                <!-- Populated by JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== MODALS ==================== -->
+
+  <!-- 1. Admin Login Modal -->
+  <div id="loginModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 fade-in">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+            <i data-lucide="shield-check" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="font-extrabold text-slate-900 text-base">تسجيل دخول الإدارة</h3>
+            <p class="text-xs text-slate-500">محمي بصلاحيات المدير</p>
+          </div>
+        </div>
+        <button onclick="closeModal('loginModal')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form onsubmit="handleAdminLogin(event)" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">اسم المستخدم</label>
+          <input id="loginUsername" type="text" required placeholder="admin" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">كلمة المرور</label>
+          <div class="relative">
+            <input id="loginPassword" type="password" required placeholder="••••••" class="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button type="button" onclick="togglePasswordVisibility()" class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+              <i id="loginEyeIcon" data-lucide="eye" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+        <p id="loginError" class="hidden text-xs font-bold text-rose-600 bg-rose-50 p-2.5 rounded-lg border border-rose-200"></p>
+        <button type="submit" class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm transition-colors">
+          دخول إلى لوحة التحكم
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 2. Receipt Modal (80mm Thermal Style) -->
+  <div id="receiptModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full shadow-xl border border-slate-200 overflow-hidden fade-in">
+      <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50 no-print">
+        <span class="font-bold text-sm text-slate-800">معاينة الفاتورة (80mm)</span>
+        <button onclick="closeModal('receiptModal')" class="p-1 rounded-lg text-slate-400 hover:text-slate-700">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-4 max-h-[70vh] overflow-y-auto bg-slate-100/60 flex justify-center">
+        <div id="receiptPrintArea" class="bg-white w-full max-w-[300px] p-5 border border-slate-200 shadow-sm text-slate-900 text-xs font-sans">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+      <div class="p-4 border-t border-slate-100 flex gap-2 no-print">
+        <button onclick="window.print()" class="flex-1 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm flex items-center justify-center gap-2">
+          <i data-lucide="printer" class="w-4 h-4"></i>
+          طباعة الريسيت
+        </button>
+        <button onclick="closeModal('receiptModal')" class="px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-sm">
+          إغلاق
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Raw Material Form Modal -->
+  <div id="materialModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 fade-in">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="materialModalTitle" class="font-extrabold text-slate-900 text-base">إضافة مادة خام</h3>
+        <button onclick="closeModal('materialModal')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form onsubmit="saveMaterial(event)" class="space-y-3">
+        <input type="hidden" id="matId" />
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">اسم المادة الخام *</label>
+          <input id="matName" type="text" required placeholder="مثال: بن إسبريسو" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">الكمية الحالية *</label>
+            <input id="matQty" type="number" step="0.01" min="0" required class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">الوحدة *</label>
+            <select id="matUnit" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="كجم">كجم</option>
+              <option value="جرام">جرام</option>
+              <option value="لتر">لتر</option>
+              <option value="مل">مل</option>
+              <option value="قطعة">قطعة</option>
+              <option value="علبة">علبة</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">حد التنبيه (الأدنى) *</label>
+            <input id="matMin" type="number" step="0.01" min="0" required class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">تكلفة الوحدة (ج.م) *</label>
+            <input id="matCost" type="number" step="0.01" min="0" required class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
+        <p id="matError" class="hidden text-xs font-bold text-rose-600 bg-rose-50 p-2 rounded-lg"></p>
+        <div class="flex gap-2 pt-2">
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm">حفظ المادة</button>
+          <button type="button" onclick="closeModal('materialModal')" class="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-bold text-sm">إلغاء</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 4. Menu Item Form Modal -->
+  <div id="menuModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 fade-in">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="menuModalTitle" class="font-extrabold text-slate-900 text-base">إضافة صنف للمنيو</h3>
+        <button onclick="closeModal('menuModal')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form onsubmit="saveMenuItem(event)" class="space-y-3">
+        <input type="hidden" id="menuId" />
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">اسم الصنف *</label>
+          <input id="menuName" type="text" required placeholder="مثال: كابتشينو" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">التصنيف *</label>
+            <select id="menuCategory" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="مشروبات ساخنة">مشروبات ساخنة</option>
+              <option value="مشروبات باردة">مشروبات باردة</option>
+              <option value="مأكولات">مأكولات</option>
+              <option value="حلويات">حلويات</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">سعر البيع (ج.م) *</label>
+            <input id="menuPrice" type="number" step="0.5" min="0.5" required class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+          <label class="block text-xs font-bold text-slate-700">ربط بمادة خام للخصم التلقائي (اختياري)</label>
+          <div class="grid grid-cols-2 gap-2">
+            <select id="menuRecipeMat" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"></select>
+            <input id="menuRecipeQty" type="number" step="0.01" min="0" placeholder="الكمية للطلب" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white" />
+          </div>
+        </div>
+        <div class="flex items-center gap-2 pt-1">
+          <input id="menuAvailable" type="checkbox" checked class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500" />
+          <label for="menuAvailable" class="text-sm font-semibold text-slate-700">الصنف متاح للبيع حالياً</label>
+        </div>
+        <p id="menuError" class="hidden text-xs font-bold text-rose-600 bg-rose-50 p-2 rounded-lg"></p>
+        <div class="flex gap-2 pt-2">
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm">حفظ الصنف</button>
+          <button type="button" onclick="closeModal('menuModal')" class="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-bold text-sm">إلغاء</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 5. Settings Modal (Google Apps Script URL) -->
+  <div id="settingsModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200 fade-in">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-extrabold text-slate-900 text-base">إعدادات الربط بـ Google Apps Script</h3>
+        <button onclick="closeModal('settingsModal')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">رابط الـ Web App URL</label>
+          <input id="gasUrlInput" type="url" required dir="ltr" placeholder="https://script.google.com/macros/s/..../exec" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <p class="text-[11px] text-slate-500 mt-1.5">يتم تحميل البيانات وحفظها مباشرةً عبر هذا الرابط؛ لا يوجد تخزين محلي بديل.</p>
+        </div>
+        <button onclick="saveGasUrl()" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm">حفظ الرابط وتفعيله</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. Google Sheets Setup Guide Modal -->
+  <div id="sheetsGuideModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-xl border border-slate-200 fade-in overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+        <div class="flex items-center gap-2">
+          <i data-lucide="sheet" class="w-5 h-5 text-emerald-600"></i>
+          <h3 class="font-extrabold text-slate-900 text-base">دليل ربط النظام بـ Google Sheets (Apps Script)</h3>
+        </div>
+        <button onclick="closeModal('sheetsGuideModal')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-6 overflow-y-auto space-y-4 text-sm text-slate-700">
+        <p class="leading-relaxed">
+          أنشئ ملف Google Sheet جديد، وقم بإنشاء الـ 5 شيتات (Tabs) التالية بالأسماء الإنجليزية الدقيقة:
+        </p>
+        <div class="flex flex-wrap gap-2">
+          <span class="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 font-mono text-xs font-bold">Users</span>
+          <span class="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 font-mono text-xs font-bold">RawMaterials</span>
+          <span class="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 font-mono text-xs font-bold">MenuItems</span>
+          <span class="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 font-mono text-xs font-bold">Sales</span>
+          <span class="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 font-mono text-xs font-bold">InventoryAudits</span>
+        </div>
+        <div class="relative">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-bold text-slate-600">كود Code.gs (انسخه والصقه في Extensions → Apps Script)</span>
+            <button onclick="copyGasCode()" class="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              نسخ الكود
+            </button>
+          </div>
+          <pre id="gasCodeSnippet" dir="ltr" class="bg-slate-900 text-slate-100 p-4 rounded-xl text-[11px] font-mono overflow-x-auto leading-relaxed">const HEADERS = {
+  Users: ['username', 'password'],
+  RawMaterials: ['id', 'name', 'qty', 'unit', 'minQty', 'cost'],
+  MenuItems: ['id', 'name', 'category', 'price', 'available', 'recipeMatId', 'recipeQty'],
+  Sales: ['id', 'date', 'items', 'subtotal', 'discount', 'tax', 'total', 'paymentMethod', 'note'],
+  InventoryAudits: ['date', 'materialName', 'systemQty', 'actualQty', 'variance', 'reason']
+};
+
+function doGet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  return jsonOutput({ ok: true, data: {
+    rawMaterials: sheetToJson(getSheet(ss, 'RawMaterials')),
+    menuItems: sheetToJson(getSheet(ss, 'MenuItems')),
+    sales: sheetToJson(getSheet(ss, 'Sales')),
+    audits: sheetToJson(getSheet(ss, 'InventoryAudits'))
+  }});
+}
+
+function doPost(e) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const body = JSON.parse(e.postData.contents);
+  if (!['login', 'saveMaterial', 'deleteMaterial', 'saveMenuItem', 'deleteMenuItem', 'completeSale', 'commitAudit'].includes(body.action)) {
+    return jsonOutput({ ok: false, error: 'Unknown action' });
+  }
+  if (body.action === 'login') {
+    const users = sheetToJson(getSheet(ss, 'Users'));
+    return jsonOutput({ ok: users.some(u => u.username === body.username && String(u.password) === String(body.password)) });
+  }
+  if (body.action === 'saveMaterial') upsert(ss, 'RawMaterials', body.material);
+  if (body.action === 'deleteMaterial') removeById(ss, 'RawMaterials', body.id);
+  if (body.action === 'saveMenuItem') upsert(ss, 'MenuItems', body.menuItem);
+  if (body.action === 'deleteMenuItem') removeById(ss, 'MenuItems', body.id);
+  if (body.action === 'completeSale') {
+    const sale = { ...body.sale, items: JSON.stringify(body.sale.items) };
+    appendRecord(ss, 'Sales', sale);
+    (body.materials || []).forEach(material => upsert(ss, 'RawMaterials', material));
+  }
+  if (body.action === 'commitAudit') {
+    (body.logs || []).forEach(log => appendRecord(ss, 'InventoryAudits', log));
+    (body.materials || []).forEach(material => upsert(ss, 'RawMaterials', material));
+  }
+  return jsonOutput({ ok: true });
+}
+
+function getSheet(ss, name) {
+  const sheet = ss.getSheetByName(name) || ss.insertSheet(name);
+  if (sheet.getLastRow() === 0) sheet.appendRow(HEADERS[name]);
+  return sheet;
+}
+
+function sheetToJson(sheet) {
+  const rows = sheet.getDataRange().getValues();
+  const headers = rows[0] || [];
+  return rows.slice(1).filter(row => row.some(value => value !== '')).map(row => {
+    const record = {};
+    headers.forEach((header, index) => record[header] = row[index]);
+    return record;
+  });
+}
+
+function appendRecord(ss, name, record) {
+  const sheet = getSheet(ss, name);
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  sheet.appendRow(headers.map(header => record[header] === undefined ? '' : record[header]));
+}
+
+function upsert(ss, name, record) {
+  const sheet = getSheet(ss, name);
+  const rows = sheet.getDataRange().getValues();
+  const headers = rows[0];
+  const idColumn = headers.indexOf('id');
+  const rowIndex = rows.findIndex((row, index) => index > 0 && String(row[idColumn]) === String(record.id));
+  const values = headers.map(header => record[header] === undefined ? '' : record[header]);
+  if (rowIndex < 0) sheet.appendRow(values);
+  else sheet.getRange(rowIndex + 1, 1, 1, values.length).setValues([values]);
+}
+
+function removeById(ss, name, id) {
+  const sheet = getSheet(ss, name);
+  const rows = sheet.getDataRange().getValues();
+  const idColumn = rows[0].indexOf('id');
+  const rowIndex = rows.findIndex((row, index) => index > 0 && String(row[idColumn]) === String(id));
+  if (rowIndex >= 0) sheet.deleteRow(rowIndex + 1);
+}
+
+function jsonOutput(value) {
+  return ContentService.createTextOutput(JSON.stringify(value))
+    .setMimeType(ContentService.MimeType.JSON);
+}</pre>
+        </div>
+        <p class="text-xs text-slate-500">
+          بعد اللصق، اضغط <strong>Deploy → New Deployment → Web App</strong> واجعل <em>Who has access</em> على <strong>Anyone</strong>، ثم أضف صف المدير في شيت <strong>Users</strong> (username وpassword) وأعد النشر. يحتاج الرابط إلى إرجاع JSON من دون صفحة تسجيل دخول Google.
+        </p>
+        <p class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">
+          تنبيه: إتاحة الرابط للجميع تسمح باستدعاء عمليات Apps Script مباشرةً؛ تسجيل دخول لوحة الإدارة لا يحمي واجهة الخادم نفسها. لا تستخدم هذا الإعداد مع بيانات حساسة أو قبل إضافة حماية مناسبة للخادم.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
