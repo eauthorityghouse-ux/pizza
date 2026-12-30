@@ -656,7 +656,7 @@
 
 function doGet() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  return jsonOutput({ ok: true, data: {
+  return jsonOutput({ ok: true, apiVersion: 2, data: {
     rawMaterials: sheetToJson(getSheet(ss, 'RawMaterials')),
     menuItems: sheetToJson(getSheet(ss, 'MenuItems')),
     sales: sheetToJson(getSheet(ss, 'Sales')),
@@ -672,7 +672,11 @@ function doPost(e) {
   }
   if (body.action === 'login') {
     const users = sheetToJson(getSheet(ss, 'Users'));
-    return jsonOutput({ ok: users.some(u => u.username === body.username && String(u.password) === String(body.password)) });
+    return jsonOutput({
+      ok: users.some(u => u.username === body.username && String(u.password) === String(body.password)),
+      apiVersion: 2,
+      action: body.action
+    });
   }
   if (body.action === 'saveMaterial') upsert(ss, 'RawMaterials', body.material);
   if (body.action === 'deleteMaterial') removeById(ss, 'RawMaterials', body.id);
@@ -687,7 +691,7 @@ function doPost(e) {
     (body.logs || []).forEach(log => appendRecord(ss, 'InventoryAudits', log));
     (body.materials || []).forEach(material => upsert(ss, 'RawMaterials', material));
   }
-  return jsonOutput({ ok: true });
+  return jsonOutput({ ok: true, apiVersion: 2, action: body.action });
 }
 
 function getSheet(ss, name) {
@@ -737,7 +741,7 @@ function jsonOutput(value) {
 }</pre>
         </div>
         <p class="text-xs text-slate-500">
-          بعد اللصق، اضغط <strong>Deploy → New Deployment → Web App</strong> واجعل <em>Who has access</em> على <strong>Anyone</strong>، ثم أضف صف المدير في شيت <strong>Users</strong> (username وpassword) وأعد النشر. يحتاج الرابط إلى إرجاع JSON من دون صفحة تسجيل دخول Google.
+          بعد تحديث Code.gs، شغّل <code>doGet</code> مرة من المحرر ووافق على الصلاحيات. ثم افتح <strong>Deploy → Manage deployments → Edit</strong>، اختر <strong>New version</strong> ثم <strong>Deploy</strong> لتحديث النشر الحالي مع الاحتفاظ بالرابط. تأكد من أن <em>Execute as</em> هو <strong>Me</strong> و<em>Who has access</em> هو <strong>Anyone</strong>. أضف صف المدير في شيت <strong>Users</strong> (username وpassword). إذا أنشأت Deployment جديدًا بدل تحديث الحالي، حدّث رابط التطبيق أيضًا.
         </p>
         <p class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">
           تنبيه: إتاحة الرابط للجميع تسمح باستدعاء عمليات Apps Script مباشرةً؛ تسجيل دخول لوحة الإدارة لا يحمي واجهة الخادم نفسها. لا تستخدم هذا الإعداد مع بيانات حساسة أو قبل إضافة حماية مناسبة للخادم.

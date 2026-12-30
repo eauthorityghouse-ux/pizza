@@ -1,4 +1,5 @@
     const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbwlMX4cR0NoWSvFgRprr7ewbmlKxPVDnshL-Mp9S-tGoVmKy2QutjlmeJyC7sRBjZyk/exec';
+    const API_VERSION = 2;
     const CATEGORIES = ['الكل', 'مشروبات ساخنة', 'مشروبات باردة', 'مأكولات', 'حلويات'];
 
     // State
@@ -32,6 +33,9 @@
         const response = await fetch(state.gasUrl);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const result = await response.json();
+        if (result.apiVersion !== API_VERSION) {
+          throw new Error('نسخة Apps Script المنشورة قديمة. حدّث Code.gs وأعد نشر إصدار جديد.');
+        }
         if (result.ok === false || !result.data) throw new Error('استجابة Apps Script غير صالحة');
 
         const data = result.data;
@@ -43,7 +47,10 @@
       } catch (error) {
         state.connectionStatus = 'error';
         console.error('تعذر تحميل بيانات النظام من Apps Script:', error);
-        showToast('تعذر الاتصال بـ Apps Script. تحقق من نشره وإتاحة الوصول إليه.', 'error');
+        const message = error.message.includes('نسخة Apps Script المنشورة قديمة')
+          ? error.message
+          : 'تعذر الاتصال بـ Apps Script. تحقق من نشره وإتاحة الوصول إليه.';
+        showToast(message, 'error');
       }
       updateConnectionBadge();
       renderPosProducts();
@@ -95,7 +102,10 @@
           body: JSON.stringify(payload)
         });
         const result = await response.json();
-        if (!response.ok || result.ok === false) {
+        if (!response.ok || !result || result.apiVersion !== API_VERSION || result.action !== payload.action) {
+          throw new Error('نسخة Apps Script المنشورة لا تدعم هذه العملية. حدّث Code.gs وأعد نشر إصدار جديد.');
+        }
+        if (result.ok === false && payload.action !== 'login') {
           throw new Error(result.error || `HTTP ${response.status}`);
         }
         state.connectionStatus = 'connected';
